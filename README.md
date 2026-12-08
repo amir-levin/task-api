@@ -45,6 +45,7 @@ The database is created automatically as `tasks.db` in the project folder. To us
 | `title`       | string            | Required, 1–200 characters              |
 | `description` | string or null    | Optional                                |
 | `done`        | boolean           | Defaults to `false`                     |
+| `priority`    | integer 0–100     | Defaults to `0`. Returned as `{"level": ..., "value": ...}`: below 40 is `low`, 40–79 is `medium`, 80 and above is `high`. Values outside 0–100 return `422` |
 | `created_at`  | datetime (UTC)    | Set automatically when the task is created |
 
 ## Endpoints
@@ -65,8 +66,8 @@ The database is created automatically as `tasks.db` in the project folder. To us
 # Create a task
 curl -X POST http://localhost:8000/tasks \
   -H "Content-Type: application/json" \
-  -d '{"title": "Buy milk", "description": "2 liters"}'
-# {"id":1,"title":"Buy milk","description":"2 liters","done":false,"created_at":"2026-12-07T11:22:53.728247Z"}
+  -d '{"title": "Buy milk", "description": "2 liters", "priority": 85}'
+# {"id":1,"title":"Buy milk","description":"2 liters","done":false,"priority":{"level":"high","value":85},"created_at":"2026-12-07T11:22:53.728247Z"}
 
 # List all tasks
 curl http://localhost:8000/tasks
