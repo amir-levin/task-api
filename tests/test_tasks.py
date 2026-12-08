@@ -1,3 +1,9 @@
+import pytest
+from sqlalchemy import create_engine, inspect, text
+
+from app.database import add_missing_columns
+
+
 def create(client, **fields):
     payload = {"title": "Write tests", **fields}
     response = client.post("/tasks", json=payload)
@@ -99,3 +105,82 @@ def test_delete_task(client):
 
 def test_delete_missing_task_returns_404(client):
     assert client.delete("/tasks/999").status_code == 404
+
+
+# --- Priority ---------------------------------------------------------------
+
+
+def test_priority_defaults_to_zero_low(client):
+    task = create(client)
+    assert task["priority"] == {"level": "low", "value": 0}
+
+
+@pytest.mark.parametrize(
+    ("value", "level"),
+    [(0, "low"), (39, "low"), (40, "medium"), (60, "medium"), (79, "medium"), (80, "high"), (85, "high"), (100, "high")],
+)
+def test_priority_level_boundaries(client, value, level):
+    task = create(client, priority=value)
+    assert task["priority"] == {"level": level, "value": value}
+
+
+@pytest.mark.parametrize("value", [-1, 101, 1000, "abc", None])
+def test_create_rejects_invalid_priority(client, value):
+    response = client.post("/tasks", json={"title": "x", "priority": value})
+    assert response.status_code == 422
+
+
+def test_update_priority(client):
+    task = create(client, title="Keep me", priority=10)
+
+    response = client.patch(f"/tasks/{task['id']}", json={"priority": 85})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["priority"] == {"level": "high", "value": 85}
+    assert data["title"] == "Keep me"
+
+
+def test_update_without_priority_keeps_it(client):
+    task = create(client, priority=60)
+    data = client.patch(f"/tasks/{task['id']}", json={"done": True}).json()
+    assert data["priority"] == {"level": "medium", "value": 60}
+
+
+@pytest.mark.parametrize("value", [-1, 101, None])
+def test_update_rejects_invalid_priority(client, value):
+    task = create(client, priority=50)
+    response = client.patch(f"/tasks/{task['id']}", json={"priority": value})
+    assert response.status_code == 422
+    assert client.get(f"/tasks/{task['id']}").json()["priority"]["value"] == 50
+
+
+def test_get_and_list_include_priority(client):
+    task = create(client, priority=60)
+
+    one = client.get(f"/tasks/{task['id']}").json()
+    listed = client.get("/tasks").json()
+
+    assert one["priority"] == {"level": "medium", "value": 60}
+    assert listed[0]["priority"] == {"level": "medium", "value": 60}
+
+
+def test_add_missing_columns_upgrades_old_database(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as connection:
+        # The table as it looked before priority existed.
+        connection.execute(text(
+            "CREATE TABLE tasks (id INTEGER PRIMARY KEY, title VARCHAR(200) NOT NULL, "
+            "description TEXT, done BOOLEAN NOT NULL, created_at DATETIME NOT NULL)"
+        ))
+        connection.execute(text(
+            "INSERT INTO tasks (title, done, created_at) VALUES ('Old task', 0, '2026-01-01 00:00:00')"
+        ))
+
+    add_missing_columns(engine)
+    add_missing_columns(engine)  # running it again must be harmless
+
+    assert "priority" in {c["name"] for c in inspect(engine).get_columns("tasks")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT priority FROM tasks")).scalar_one() == 0
+    engine.dispose()
