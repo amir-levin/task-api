@@ -1,5 +1,7 @@
 # Task API
 
+[![Tests](https://github.com/amir-levin/task-api/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/amir-levin/task-api/actions/workflows/tests.yml)
+
 A simple REST API for managing tasks, built with **FastAPI** and **SQLite**.
 
 ## Features
