@@ -87,6 +87,17 @@ curl -X PATCH http://localhost:8000/tasks/1 \
 curl -X DELETE http://localhost:8000/tasks/1
 ```
 
+## MCP server
+
+`mcp_server/server.py` is an [MCP](https://modelcontextprotocol.io) server that lets Claude manage tasks through this API. It has four tools: `list_tasks`, `create_task`, `update_task` and `delete_task`. It talks to the API over HTTP (`TASK_API_URL`, default `http://localhost:8000`), so the API must be running.
+
+Register it with Claude Code:
+
+```bash
+claude mcp add task-api -e TASK_API_URL=http://localhost:8000 -- \
+  "$PWD/.venv/bin/python" "$PWD/mcp_server/server.py"
+```
+
 ## Running tests
 
 ```bash
@@ -106,10 +117,14 @@ task-api/
 │   ├── schemas.py       # Pydantic request/response schemas
 │   └── routers/
 │       └── tasks.py     # /tasks endpoints
+├── mcp_server/
+│   └── server.py        # MCP server (stdio) that calls the API
 ├── tests/
 │   ├── conftest.py      # Test client with an in-memory database
-│   └── test_tasks.py    # API tests
+│   ├── test_tasks.py    # API tests
+│   └── test_mcp_server.py # MCP tool tests
 ├── requirements.txt     # Runtime dependencies
-├── requirements-dev.txt # Runtime and test dependencies
+├── requirements-mcp.txt # MCP server dependencies
+├── requirements-dev.txt # Runtime, MCP and test dependencies
 └── pyproject.toml       # Project metadata and pytest config
 ```
