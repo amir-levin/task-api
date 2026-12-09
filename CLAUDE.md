@@ -23,6 +23,10 @@ A FastAPI + SQLAlchemy 2.0 + Pydantic v2 REST API with a single `Task` resource,
 - `app/routers/tasks.py` holds every `/tasks` endpoint. Each one receives its DB session through the `DbSession = Annotated[Session, Depends(get_db)]` dependency. `get_task_or_404` is the shared lookup.
 - `app/models.py` is the SQLAlchemy table and `app/schemas.py` is the API's JSON shapes. Keep the two separate. `TaskCreate`, `TaskUpdate` and `TaskRead` intentionally differ from the model. For example, clients can't set `id`/`created_at`, and `priority` is stored as an int but returned as `{"level", "value"}`.
 
+### MCP server
+
+`mcp_server/server.py` (mcp 2.x `MCPServer`, stdio) is only an HTTP client of the API, through `httpx2` and `TASK_API_URL`. It never imports `app`, and it leaves validation to the API. `create_server(http)` takes the HTTP client, so `tests/test_mcp_server.py` injects an `httpx2.ASGITransport` over the app and drives the tools with `mcp.Client` in-process. When you add an API field, also add it to `create_task`/`update_task` there. `update_task` sends only the arguments that were given, and it clears `description` through `clear_description`.
+
 ### Conventions that span files
 
 - **No migration tool.** `create_all` never alters an existing table. When you add a column to `Task`, also add it to `add_missing_columns` in `app/database.py` (an `ALTER TABLE ... ADD COLUMN` guarded by an inspector check). Otherwise existing `tasks.db` files will break.
