@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -5,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Task
+from app.models import Task, default_due_date
 from app.schemas import TaskCreate, TaskRead, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -22,7 +23,11 @@ def get_task_or_404(task_id: int, db: Session) -> Task:
 
 @router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreate, db: DbSession) -> Task:
-    task = Task(**payload.model_dump())
+    created_at = datetime.now(UTC)
+    data = payload.model_dump()
+    if data["due_date"] is None:  # omitted; an explicit null was already rejected
+        data["due_date"] = default_due_date(created_at)
+    task = Task(**data, created_at=created_at)
     db.add(task)
     db.commit()
     db.refresh(task)

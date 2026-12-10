@@ -1,9 +1,16 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+DUE_AFTER = timedelta(days=7)
+
+
+def default_due_date(created_at: datetime) -> date:
+    """A task is due one week after the (UTC) day it was created."""
+    return created_at.date() + DUE_AFTER
 
 
 class Task(Base):
@@ -21,3 +28,5 @@ class Task(Base):
         default=lambda: datetime.now(UTC),
         nullable=False,
     )
+    # Set by create_task (created_at + 7 days unless the client sends one).
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)

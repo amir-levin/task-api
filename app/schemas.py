@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -20,6 +20,16 @@ class TaskCreate(BaseModel):
     description: str | None = None
     done: bool = False
     priority: int = Field(default=0, ge=0, le=100)
+    # Omitted: the server sets it to 7 days after creation.
+    due_date: date | None = None
+
+    @field_validator("due_date")
+    @classmethod
+    def not_null(cls, value):
+        # Validators don't run on defaults, so this only rejects an explicit null.
+        if value is None:
+            raise ValueError("may not be null")
+        return value
 
 
 class TaskUpdate(BaseModel):
@@ -29,8 +39,9 @@ class TaskUpdate(BaseModel):
     description: str | None = None
     done: bool | None = None
     priority: int | None = Field(default=None, ge=0, le=100)
+    due_date: date | None = None
 
-    @field_validator("title", "done", "priority")
+    @field_validator("title", "done", "priority", "due_date")
     @classmethod
     def not_null(cls, value):
         # Validators don't run on defaults, so this only rejects an explicit null.
@@ -53,6 +64,7 @@ class TaskRead(BaseModel):
     done: bool
     priority: PriorityRead
     created_at: datetime
+    due_date: date
 
     @field_validator("priority", mode="before")
     @classmethod
