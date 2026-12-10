@@ -4,6 +4,8 @@ The `client` fixture (tests/conftest.py) installs the in-memory DB override, so
 the real tasks.db is never touched and no uvicorn process is needed.
 """
 
+from datetime import date, timedelta
+
 import httpx2
 import pytest
 from mcp import Client
@@ -137,3 +139,28 @@ async def test_unreachable_api_gives_clear_error():
 
     assert "not reachable at http://localhost:8000" in message
     assert "uvicorn" in message
+
+
+async def test_create_task_due_date(mcp):
+    default = await call(mcp, "create_task", title="Default")
+    explicit = await call(mcp, "create_task", title="Explicit", due_date="2027-01-15")
+
+    created = default["created_at"][:10]
+    assert default["due_date"] == (date.fromisoformat(created) + timedelta(days=7)).isoformat()
+    assert explicit["due_date"] == "2027-01-15"
+
+
+async def test_update_task_due_date(mcp):
+    task = await call(mcp, "create_task", title="T", priority=20)
+
+    updated = await call(mcp, "update_task", task_id=task["id"], due_date="2027-02-01")
+
+    assert updated["due_date"] == "2027-02-01"
+    assert updated["title"] == "T"
+    assert updated["priority"]["value"] == 20
+
+
+async def test_invalid_due_date_is_rejected(mcp):
+    await call_error(mcp, "create_task", title="T", due_date="2026-02-30")
+
+    assert await call(mcp, "list_tasks") == []

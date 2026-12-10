@@ -1,7 +1,10 @@
+from datetime import UTC, date, datetime, timedelta
+
 import pytest
 from sqlalchemy import create_engine, inspect, text
 
 from app.database import add_missing_columns
+from app.models import default_due_date
 
 
 def create(client, **fields):
@@ -183,4 +186,112 @@ def test_add_missing_columns_upgrades_old_database(tmp_path):
     assert "priority" in {c["name"] for c in inspect(engine).get_columns("tasks")}
     with engine.connect() as connection:
         assert connection.execute(text("SELECT priority FROM tasks")).scalar_one() == 0
+    engine.dispose()
+
+
+# --- due_date ---
+
+
+def test_due_date_defaults_to_one_week_after_creation(client):
+    task = create(client)
+
+    created = datetime.fromisoformat(task["created_at"]).astimezone(UTC).date()
+    assert task["due_date"] == (created + timedelta(days=7)).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("created_at", "due"),
+    [
+        (datetime(2026, 12, 10, 9, 0, tzinfo=UTC), date(2026, 12, 17)),  # the example
+        (datetime(2026, 12, 28, 12, 0, tzinfo=UTC), date(2027, 1, 4)),  # year rollover
+        (datetime(2028, 2, 25, 12, 0, tzinfo=UTC), date(2028, 3, 3)),  # leap year
+        (datetime(2026, 12, 10, 23, 59, tzinfo=UTC), date(2026, 12, 17)),  # end of UTC day
+    ],
+)
+def test_default_due_date(created_at, due):
+    assert default_due_date(created_at) == due
+
+
+def test_create_with_explicit_due_date(client):
+    task = create(client, due_date="2027-01-15")
+
+    assert task["due_date"] == "2027-01-15"
+    assert client.get(f"/tasks/{task['id']}").json()["due_date"] == "2027-01-15"
+
+
+def test_create_accepts_past_due_date(client):
+    assert create(client, due_date="2020-01-01")["due_date"] == "2020-01-01"
+
+
+@pytest.mark.parametrize("value", [None, "not-a-date", "2026-02-30", "2026-12-17T10:30:00"])
+def test_create_rejects_invalid_due_date(client, value):
+    response = client.post("/tasks", json={"title": "T", "due_date": value})
+
+    assert response.status_code == 422
+    assert client.get("/tasks").json() == []
+
+
+def test_update_due_date(client):
+    task = create(client, title="Keep", priority=50)
+
+    response = client.patch(f"/tasks/{task['id']}", json={"due_date": "2027-02-01"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["due_date"] == "2027-02-01"
+    assert data["title"] == "Keep"
+    assert data["priority"]["value"] == 50
+
+
+def test_update_without_due_date_keeps_it(client):
+    task = create(client, due_date="2027-01-15")
+
+    data = client.patch(f"/tasks/{task['id']}", json={"title": "Renamed"}).json()
+
+    assert data["due_date"] == "2027-01-15"
+
+
+@pytest.mark.parametrize("value", [None, "not-a-date", "2026-02-30"])
+def test_update_rejects_invalid_due_date(client, value):
+    task = create(client, due_date="2027-01-15")
+
+    response = client.patch(f"/tasks/{task['id']}", json={"due_date": value})
+
+    assert response.status_code == 422
+    assert client.get(f"/tasks/{task['id']}").json()["due_date"] == "2027-01-15"
+
+
+def test_update_due_date_of_missing_task_returns_404(client):
+    response = client.patch("/tasks/999", json={"due_date": "2027-01-15"})
+
+    assert response.status_code == 404
+
+
+def test_get_and_list_include_due_date(client):
+    task = create(client, due_date="2027-03-01")
+
+    assert client.get(f"/tasks/{task['id']}").json()["due_date"] == "2027-03-01"
+    assert [t["due_date"] for t in client.get("/tasks").json()] == ["2027-03-01"]
+
+
+def test_add_missing_columns_backfills_due_date(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with engine.begin() as connection:
+        # The table as it looked before due_date existed.
+        connection.execute(text(
+            "CREATE TABLE tasks (id INTEGER PRIMARY KEY, title VARCHAR(200) NOT NULL, "
+            "description TEXT, done BOOLEAN NOT NULL, priority INTEGER NOT NULL DEFAULT 0, "
+            "created_at DATETIME NOT NULL)"
+        ))
+        connection.execute(text(
+            "INSERT INTO tasks (title, done, created_at) VALUES "
+            "('A', 0, '2026-12-10 09:15:00.123456'), ('B', 0, '2026-12-28 23:00:00')"
+        ))
+
+    add_missing_columns(engine)
+    add_missing_columns(engine)  # running it again must be harmless
+
+    with engine.connect() as connection:
+        rows = connection.execute(text("SELECT due_date FROM tasks ORDER BY id")).scalars().all()
+    assert rows == ["2026-12-17", "2027-01-04"]
     engine.dispose()

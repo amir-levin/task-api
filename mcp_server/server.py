@@ -8,6 +8,7 @@ Set TASK_API_URL to point at a different API (default http://localhost:8000).
 """
 
 import os
+from datetime import date
 from typing import Annotated, Any
 
 import httpx2
@@ -21,6 +22,7 @@ PAGE_SIZE = 100  # the API's maximum `limit` for GET /tasks
 
 TaskId = Annotated[int, Field(description="The task's id, as returned by list_tasks.")]
 Priority = Annotated[int, Field(ge=0, le=100, description="0-100: <40 low, 40-79 medium, >=80 high.")]
+DueDate = Annotated[date, Field(description="Due date, YYYY-MM-DD.")]
 
 
 def create_server(http: httpx2.AsyncClient) -> MCPServer:
@@ -72,9 +74,14 @@ def create_server(http: httpx2.AsyncClient) -> MCPServer:
         description: str | None = None,
         done: bool = False,
         priority: Priority = 0,
+        due_date: Annotated[
+            DueDate | None, Field(description="YYYY-MM-DD; omit for 7 days after creation.")
+        ] = None,
     ) -> dict[str, Any]:
         """Create a task and return it, including its new id."""
         payload = {"title": title, "description": description, "done": done, "priority": priority}
+        if due_date is not None:
+            payload["due_date"] = due_date.isoformat()
         return (await request("POST", "/tasks", json=payload)).json()
 
     @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
@@ -84,6 +91,7 @@ def create_server(http: httpx2.AsyncClient) -> MCPServer:
         description: str | None = None,
         done: bool | None = None,
         priority: Priority | None = None,
+        due_date: DueDate | None = None,
         clear_description: Annotated[
             bool, Field(description="Set true to remove the description.")
         ] = False,
@@ -98,6 +106,7 @@ def create_server(http: httpx2.AsyncClient) -> MCPServer:
                 "description": description,
                 "done": done,
                 "priority": priority,
+                "due_date": due_date and due_date.isoformat(),
             }.items()
             if value is not None
         }
