@@ -38,4 +38,4 @@ A FastAPI + SQLAlchemy 2.0 + Pydantic v2 REST API with a single `Task` resource,
 ## Notes
 
 - `httpx2` in `requirements-dev.txt` is intentional. Don't replace it with `httpx`.
-- `main` gets changes through pull requests. Work on a feature branch and push it.
+- `main` gets changes through pull requests. Work on a feature branch and push it. A `PreToolUse` hook (`.claude/hooks/block_main_commits.py`, registered in `.claude/settings.json`, tested in `tests/test_block_main_commits.py`) blocks `git commit`/`git push` while on `main`. Switch branches in a separate command before committing.
