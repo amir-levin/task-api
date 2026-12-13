@@ -87,6 +87,16 @@ def test_update_task_partially(client):
     assert data["description"] == "Keep me"
 
 
+def test_update_marks_done_task_as_not_done(client):
+    task = create(client, title="Buy milk", done=True)
+
+    response = client.patch(f"/tasks/{task['id']}", json={"done": False})
+
+    assert response.status_code == 200
+    assert response.json()["done"] is False
+    assert client.get(f"/tasks/{task['id']}").json()["done"] is False
+
+
 def test_update_task_rejects_null_title(client):
     task = create(client)
     response = client.patch(f"/tasks/{task['id']}", json={"title": None})
