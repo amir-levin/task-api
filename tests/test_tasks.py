@@ -103,6 +103,15 @@ def test_update_task_rejects_null_title(client):
     assert response.status_code == 422
 
 
+def test_update_task_rejects_null_done(client):
+    task = create(client, done=True)
+
+    response = client.patch(f"/tasks/{task['id']}", json={"done": None})
+
+    assert response.status_code == 422
+    assert client.get(f"/tasks/{task['id']}").json()["done"] is True
+
+
 def test_update_missing_task_returns_404(client):
     response = client.patch("/tasks/999", json={"done": True})
     assert response.status_code == 404
